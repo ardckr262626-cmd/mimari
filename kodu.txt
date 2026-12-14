@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D STUDIO | İnteraktif Mimari Modelleme</title>
+    <style>
+        :root {
+            --bg-canvas: #121413;
+            --panel-bg: rgba(24, 27, 25, 0.96);
+            --card-bg: #202422;
+            --accent: #d96b38;
+            --accent-hover: #ed7a45;
+            --text-main: #f2efe9;
+            --text-muted: #939a96;
+            --border: #323835;
+            --danger: #b53436;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-canvas);
+            color: var(--text-main);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            touch-action: none;
+        }
+
+        /* Minimal Üst Çubuk */
+        header {
+            height: 48px;
+            background: #181b19;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 18px;
+            z-index: 20;
+        }
+
+        .brand {
+            font-weight: 800;
+            letter-spacing: 2.5px;
+            font-size: 1.05rem;
+            color: var(--text-main);
+            text-transform: uppercase;
+        }
+
+        .header-info {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .header-info b {
+            color: var(--accent);
+        }
+
+        /* Ana Alan */
+        main {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* Tek Merkezli CAD Kontrol Paneli */
+        .cad-dock {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            bottom: 14px;
+            width: 326px;
+            background: var(--panel-bg);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+            z-index: 15;
+            transition: transform 0.25s ease;
+        }
+
+        .cad-dock.collapsed {
+            transform: translateX(-346px);
+        }
+
+        .dock-toggle {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            z-index: 14;
+            background: var(--panel-bg);
+            color: var(--text-main);
+            border: 1px solid var(--border);
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        .dock-header {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+        }
+
+        .close-dock-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-size: 1.1rem;
+            cursor: pointer;
+            padding: 2px 6px;
+        }
+
+        .dock-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            touch-action: pan-y;
+        }
+
+        .dock-content::-webkit-scrollbar {
+            width: 5px;
+        }
+        .dock-content::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 4px;
+        }
+
+        .control-group {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 11px;
+        }
+
+        .group-title {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+            margin-bottom: 9px;
+            font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .mode-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        .btn {
+            background: #2a2f2c;
+            color: var(--text-main);
+            border: 1px solid var(--border);
+            padding: 9px 6px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            text-align: center;
+        }
+
+        .btn:hover {
+            border-color: var(--accent);
+        }
+
+        .btn.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        .btn.danger-active.active, .btn-danger:hover {
+            background: var(--danger);
+            border-color: var(--danger);
+            color: #fff;
+        }
+
+        .shape-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        /* Hibrit Ölçü Paneli: Sayı Kutusu + Kaydırıcı (Max 100 mm) */
+        .dim-control {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            margin-bottom: 10px;
+        }
+
+        .dim-control:last-child {
+            margin-bottom: 0;
+        }
+
+        .dim-label {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .dim-input-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .num-box-wrap {
+            display: flex;
+            align-items: center;
+            background: #141615;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 3px 6px;
+            width: 78px;
+            flex-shrink: 0;
+        }
+
+        .num-box-wrap:focus-within {
+            border-color: var(--accent);
+        }
+
+        .num-input {
+            width: 100%;
+            background: transparent;
+            border: none;
+            color: var(--text-main);
+            font-size: 0.82rem;
+            font-weight: 700;
+            outline: none;
+            user-select: text;
+            text-align: right;
+            padding-right: 3px;
+        }
+
+        /* Input oklarını gizle daha temiz dursun */
+        .num-input::-webkit-outer-spin-button,
+        .num-input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        .unit-tag {
+            font-size: 0.7rem;
+            color: var(--accent);
+            font-weight: 700;
+        }
+
+        input[type="range"] {
+            flex: 1;
+            accent-color: var(--accent);
+            height: 6px;
+            background: #141615;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .slider-row {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        .slider-label span {
+            color: var(--text-main);
+            font-weight: 600;
+        }
+
+        /* 12 Malzemelik Geniş Katalog */
+        .mat-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+        }
+
+        .mat-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+            padding: 6px 4px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            transition: all 0.12s;
+        }
+
+        .mat-item:hover {
+            background: rgba(255,255,255,0.04);
+        }
+
+        .mat-item.active {
+            border-color: var(--accent);
+            background: rgba(217, 107, 56, 0.16);
+        }
+
+        .mat-swatch {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.22);
+        }
+
+        .mat-name {
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            text-align: center;
+            line-height: 1.1;
+        }
+
+        .two-col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        footer {
+            height: 34px;
+            background: #181b19;
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            letter-spacing: 0.5px;
+            z-index: 20;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="brand">3D STUDIO</div>
+        <div class="header-info">
+            <span>Eleman: <b id="block-count">0</b></span>
+            <span>|</span>
+            <span>PC Kısayol: <b>Sağ Tık</b> Döndür • <b>R</b> Yön Çevir</span>
+        </div>
+    </header>
+
+    <main>
+        <div id="canvas-container"></div>
+
+        <button class="dock-toggle" id="open-dock-btn">☰ Mimari Araçlar</button>
+
+        <aside class="cad-dock" id="cad-dock">
+            <div class="dock-header">
+                <span>MİMARİ KONTROL MERKEZİ</span>
+                <button class="close-dock-btn" id="close-dock-btn" title="Paneli Gizle">◀</button>
+            </div>
+
+            <div class="dock-content">
+                <div class="control-group">
+                    <div class="group-title">1. Çalışma Modu</div>
+                    <div class="mode-grid" id="mode-buttons">
+                        <button class="btn active" data-mode="build">✏️ Yerleştir</button>
+                        <button class="btn" data-mode="orbit">🔄 Kamera</button>
+                        <button class="btn danger-active" data-mode="delete">🗑️ Sil</button>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div class="group-title">
+                        <span>2. Yapı Elemanı</span>
+                        <span id="rot-label" style="color: var(--accent);">Açı: 0°</span>
+                    </div>
+                    <div class="shape-grid" id="shape-buttons">
+                        <button class="btn active" data-shape="wall">Duvar / Döşeme</button>
+                        <button class="btn" data-shape="column">Silindir Kolon</button>
+                        <button class="btn" data-shape="roof">Kırma Çatı</button>
+                        <button class="btn" data-shape="arch">Modern Kemer</button>
+                    </div>
+                    <button class="btn" id="rotate-btn" style="width: 100%; margin-top: 6px;">↻ Elemanı 90° Döndür (R)</button>
+                </div>
+
+                <!-- 3. Parametrik Ölçüler (1 mm - 100 mm Klavye + Kaydırıcı) -->
+                <div class="control-group">
+                    <div class="group-title">
+                        <span>3. Parametrik Boyutlar</span>
+                        <span style="color: var(--accent);">Max 100 mm</span>
+                    </div>
+
+                    <!-- Genişlik (X) -->
+                    <div class="dim-control">
+                        <div class="dim-label">Genişlik (X)</div>
+                        <div class="dim-input-group">
+                            <div class="num-box-wrap">
+                                <input type="number" class="num-input" id="num-x" min="1" max="100" value="20">
+                                <span class="unit-tag">mm</span>
+                            </div>
+                            <input type="range" id="range-x" min="1" max="100" step="1" value="20">
+                        </div>
+                    </div>
+
+                    <!-- Uzunluk / Yükseklik (Y) -->
+                    <div class="dim-control">
+                        <div class="dim-label">Uzunluk / Yükseklik (Y)</div>
+                        <div class="dim-input-group">
+                            <div class="num-box-wrap">
+                                <input type="number" class="num-input" id="num-y" min="1" max="100" value="30">
+                                <span class="unit-tag">mm</span>
+                            </div>
+                            <input type="range" id="range-y" min="1" max="100" step="1" value="30">
+                        </div>
+                    </div>
+
+                    <!-- Derinlik (Z) -->
+                    <div class="dim-control">
+                        <div class="dim-label">Derinlik (Z)</div>
+                        <div class="dim-input-group">
+                            <div class="num-box-wrap">
+                                <input type="number" class="num-input" id="num-z" min="1" max="100" value="5">
+                                <span class="unit-tag">mm</span>
+                            </div>
+                            <input type="range" id="range-z" min="1" max="100" step="1" value="5">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div class="group-title">4. Malzeme Kütüphanesi (12 Doku)</div>
+                    <div class="mat-grid" id="mat-buttons">
+                        <div class="mat-item active" data-color="#dcd8d0" data-type="concrete">
+                            <div class="mat-swatch" style="background: #dcd8d0;"></div>
+                            <span class="mat-name">Beton</span>
+                        </div>
+                        <div class="mat-item" data-color="#c4663b" data-type="brick">
+                            <div class="mat-swatch" style="background: #c4663b;"></div>
+                            <span class="mat-name">Tuğla</span>
+                        </div>
+                        <div class="mat-item" data-color="#8c6849" data-type="wood">
+                            <div class="mat-swatch" style="background: #8c6849;"></div>
+                            <span class="mat-name">Ahşap</span>
+                        </div>
+                        <div class="mat-item" data-color="#6ba4b8" data-type="glass">
+                            <div class="mat-swatch" style="background: #6ba4b8;"></div>
+                            <span class="mat-name">Cam</span>
+                        </div>
+                        <div class="mat-item" data-color="#383e3c" data-type="steel">
+                            <div class="mat-swatch" style="background: #383e3c;"></div>
+                            <span class="mat-name">Çelik</span>
+                        </div>
+                        <div class="mat-item" data-color="#e5d9c3" data-type="travertine">
+                            <div class="mat-swatch" style="background: #e5d9c3;"></div>
+                            <span class="mat-name">Traverten</span>
+                        </div>
+                        <div class="mat-item" data-color="#f2f0eb" data-type="marble">
+                            <div class="mat-swatch" style="background: #f2f0eb;"></div>
+                            <span class="mat-name">Mermer</span>
+                        </div>
+                        <div class="mat-item" data-color="#c87548" data-type="copper">
+                            <div class="mat-swatch" style="background: #c87548;"></div>
+                            <span class="mat-name">Bakır</span>
+                        </div>
+                        <div class="mat-item" data-color="#9fa8a3" data-type="aluminum">
+                            <div class="mat-swatch" style="background: #9fa8a3;"></div>
+                            <span class="mat-name">Alüminyum</span>
+                        </div>
+                        <div class="mat-item" data-color="#e8e2d5" data-type="plaster">
+                            <div class="mat-swatch" style="background: #e8e2d5;"></div>
+                            <span class="mat-name">Sıva</span>
+                        </div>
+                        <div class="mat-item" data-color="#cfa878" data-type="sandstone">
+                            <div class="mat-swatch" style="background: #cfa878;"></div>
+                            <span class="mat-name">Kumtaşı</span>
+                        </div>
+                        <div class="mat-item" data-color="#262b2d" data-type="slate">
+                            <div class="mat-swatch" style="background: #262b2d;"></div>
+                            <span class="mat-name">Kayrak</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div class="group-title">5. Güneş Açısı & Görünüm</div>
+                    <div class="slider-row">
+                        <div class="slider-label">Güneş Konumu <span id="sun-label">Öğle</span></div>
+                        <input type="range" id="sun-slider" min="15" max="165" step="5" value="65">
+                    </div>
+                    <div style="margin-top: 8px;">
+                        <button class="btn" id="wireframe-btn" style="width: 100%;">📐 Tel Kafes Görünümü</button>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div class="group-title">6. Proje Yönetimi</div>
+                    <div class="two-col">
+                        <button class="btn" id="undo-btn">↩️ Geri Al</button>
+                        <button class="btn btn-danger" id="clear-btn">Temizle</button>
+                    </div>
+                    <button class="btn active" id="export-btn" style="width: 100%; margin-top: 6px;">📸 Render Al (PNG İndir)</button>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <footer>
+        Developed by Arda Çakır💻
+    </footer>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // 1. SAHNE VE RENDERER
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#121413');
+        scene.fog = new THREE.Fog('#121413', 35, 95);
+
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+        camera.position.set(16, 15, 16);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // 2. KONTROLLER VE SAĞ TIK TAKILMA ÇÖZÜMÜ
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI / 2 - 0.02;
+        controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+
+        let interactionMode = 'build';
+        function syncControls() {
+            if (interactionMode === 'orbit') {
+                controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+                controls.touches.ONE = THREE.TOUCH.ROTATE;
+            } else {
+                controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+                controls.touches.ONE = null;
+            }
+        }
+        syncControls();
+
+        renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        function releaseMouseDragLock() {
+            renderer.domElement.dispatchEvent(new PointerEvent('pointerup', {
+                button: 2,
+                buttons: 0,
+                pointerId: 1,
+                pointerType: 'mouse',
+                bubbles: true
+            }));
+            renderer.domElement.dispatchEvent(new MouseEvent('mouseup', {
+                button: 2,
+                buttons: 0,
+                bubbles: true
+            }));
+        }
+
+        window.addEventListener('pointerup', (e) => {
+            if (e.button === 2) releaseMouseDragLock();
+        });
+        window.addEventListener('blur', releaseMouseDragLock);
+        document.addEventListener('pointercancel', releaseMouseDragLock);
+
+        // 3. IŞIKLANDIRMA VE GÜNEŞ SİMÜLASYONU
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff4e0, 1.4);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        const d = 24;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        function updateSunPosition(angleDeg) {
+            const rad = THREE.MathUtils.degToRad(angleDeg);
+            const radius = 32;
+            dirLight.position.set(Math.cos(rad) * radius, Math.sin(rad) * radius, 14);
+            const label = document.getElementById('sun-label');
+            if (angleDeg < 45) label.textContent = 'Sabah';
+            else if (angleDeg <= 135) label.textContent = 'Öğle';
+            else label.textContent = 'İkindi';
+        }
+        updateSunPosition(65);
+
+        // 4. MİMARİ ZEMİN VE İNCE IZGARA (10 mm = 1 Birim Ölçek)
+        const gridSize = 30;
+        const gridHelper = new THREE.GridHelper(gridSize, gridSize * 2, 0xd96b38, 0x252a27);
+        scene.add(gridHelper);
+
+        const planeGeo = new THREE.PlaneGeometry(gridSize, gridSize);
+        planeGeo.rotateX(-Math.PI / 2);
+        const planeMat = new THREE.MeshStandardMaterial({ color: 0x161917, roughness: 0.92 });
+        const groundPlane = new THREE.Mesh(planeGeo, planeMat);
+        groundPlane.receiveShadow = true;
+        scene.add(groundPlane);
+
+        const objects = [groundPlane];
+        const placedElements = [];
+
+        // 5. PARAMETRİK GEOMETRİ & MALZEME MOTORU (1 mm - 100 mm)
+        // Ölçek: 10 mm = 1.0 3D Sahne Birimi (1 mm = 0.1 birim, 100 mm = 10.0 birim)
+        const MM_TO_UNIT = 0.1;
+
+        let currentShape = 'wall';
+        let mmX = 20, mmY = 30, mmZ = 5;
+        let rotationY = 0;
+        let currentColor = '#dcd8d0';
+        let currentMatType = 'concrete';
+        let wireframeMode = false;
+
+        function createArchitecturalGeometry(shape, valX, valY, valZ) {
+            const x = valX * MM_TO_UNIT;
+            const y = valY * MM_TO_UNIT;
+            const z = valZ * MM_TO_UNIT;
+
+            switch (shape) {
+                case 'column': {
+                    const radius = Math.min(x, z) / 2;
+                    return new THREE.CylinderGeometry(radius, radius, y, 32);
+                }
+                case 'roof': {
+                    const roofShape = new THREE.Shape();
+                    roofShape.moveTo(-x / 2, -y / 2);
+                    roofShape.lineTo(x / 2, -y / 2);
+                    roofShape.lineTo(0, y / 2);
+                    roofShape.closePath();
+                    const geo = new THREE.ExtrudeGeometry(roofShape, { depth: z, bevelEnabled: false });
+                    geo.translate(0, 0, -z / 2);
+                    return geo;
+                }
+                case 'arch': {
+                    const archShape = new THREE.Shape();
+                    archShape.moveTo(-x / 2, -y / 2);
+                    archShape.lineTo(-x / 2, y / 2);
+                    archShape.lineTo(x / 2, y / 2);
+                    archShape.lineTo(x / 2, -y / 2);
+                    archShape.lineTo(x / 4, -y / 2);
+                    archShape.absarc(0, -y / 2, x / 4, 0, Math.PI, false);
+                    archShape.closePath();
+                    const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: z, bevelEnabled: false });
+                    archGeo.translate(0, 0, -z / 2);
+                    return archGeo;
+                }
+                case 'wall':
+                default:
+                    return new THREE.BoxGeometry(x, y, z);
+            }
+        }
+
+        function createMaterialByType(color, type) {
+            const isGlass = type === 'glass';
+            const isMetal = ['steel', 'copper', 'aluminum'].includes(type);
+            const isPolished = ['marble', 'copper', 'aluminum'].includes(type);
+
+            let roughness = 0.78;
+            let metalness = 0.05;
+
+            if (isGlass) {
+                roughness = 0.08;
+                metalness = 0.1;
+            } else if (isMetal) {
+                metalness = type === 'aluminum' ? 0.82 : 0.72;
+                roughness = isPolished ? 0.22 : 0.35;
+            } else if (isPolished) {
+                roughness = 0.18;
+                metalness = 0.08;
+            } else if (['travertine', 'sandstone', 'plaster'].includes(type)) {
+                roughness = 0.88;
+                metalness = 0.02;
+            }
+
+            return new THREE.MeshStandardMaterial({
+                color,
+                roughness,
+                metalness,
+                transparent: isGlass,
+                opacity: isGlass ? 0.55 : 1.0,
+                wireframe: wireframeMode
+            });
+        }
+
+        let ghostMesh;
+        function updateGhost() {
+            if (ghostMesh) scene.remove(ghostMesh);
+            const geo = createArchitecturalGeometry(currentShape, mmX, mmY, mmZ);
+            const mat = new THREE.MeshBasicMaterial({
+                color: currentColor,
+                opacity: 0.45,
+                transparent: true
+            });
+            ghostMesh = new THREE.Mesh(geo, mat);
+            ghostMesh.rotation.y = rotationY;
+            ghostMesh.visible = false;
+            scene.add(ghostMesh);
+        }
+        updateGhost();
+
+        function placeElementAt(pos, shape, valX, valY, valZ, rotY, color, matType) {
+            const geo = createArchitecturalGeometry(shape, valX, valY, valZ);
+            const mat = createMaterialByType(color, matType);
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.copy(pos);
+            mesh.rotation.y = rotY;
+            mesh.castShadow = matType !== 'glass';
+            mesh.receiveShadow = true;
+
+            scene.add(mesh);
+            objects.push(mesh);
+            placedElements.push(mesh);
+            updateCounter();
+        }
+
+        // 6. RAYCASTER & MİLİMETRİK KİLİT (1 mm Hassasiyetli Yüzey Oturması)
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        let downPos = { x: 0, y: 0 };
+
+        function getIntersect(clientX, clientY) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+            const intersects = raycaster.intersectObjects(objects, false);
+            return intersects.length > 0 ? intersects[0] : null;
+        }
+
+        function getSnapPos(intersect) {
+            const snap = 0.1; // 1 mm (0.1 birim) hassasiyet
+            const p = new THREE.Vector3().copy(intersect.point).add(intersect.face.normal.clone().multiplyScalar(0.01));
+            p.x = Math.round(p.x / snap) * snap;
+            p.z = Math.round(p.z / snap) * snap;
+            const unitY = mmY * MM_TO_UNIT;
+            p.y = Math.max(0, Math.round(p.y / snap) * snap) + (unitY / 2);
+            return p;
+        }
+
+        container.addEventListener('pointermove', (e) => {
+            if (interactionMode !== 'build' || e.pointerType === 'touch') {
+                ghostMesh.visible = false;
+                return;
+            }
+            const intersect = getIntersect(e.clientX, e.clientY);
+            if (intersect) {
+                ghostMesh.visible = true;
+                ghostMesh.position.copy(getSnapPos(intersect));
+            } else {
+                ghostMesh.visible = false;
+            }
+        });
+
+        container.addEventListener('pointerdown', (e) => {
+            downPos = { x: e.clientX, y: e.clientY };
+        });
+
+        container.addEventListener('pointerup', (e) => {
+            if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 8) return;
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            if (interactionMode === 'orbit') return;
+
+            const intersect = getIntersect(e.clientX, e.clientY);
+            if (!intersect) return;
+
+            if (interactionMode === 'delete' || e.shiftKey) {
+                if (intersect.object !== groundPlane) {
+                    scene.remove(intersect.object);
+                    objects.splice(objects.indexOf(intersect.object), 1);
+                    placedElements.splice(placedElements.indexOf(intersect.object), 1);
+                    updateCounter();
+                }
+                return;
+            }
+
+            if (interactionMode === 'build') {
+                placeElementAt(getSnapPos(intersect), currentShape, mmX, mmY, mmZ, rotationY, currentColor, currentMatType);
+            }
+        });
+
+        // 7. ARAYÜZ ETKİLEŞİMLERİ & ÇİFT SENKRONİZE ÖLÇÜ PANELİ
+        function updateCounter() {
+            document.getElementById('block-count').textContent = placedElements.length;
+        }
+
+        const dock = document.getElementById('cad-dock');
+        document.getElementById('close-dock-btn').addEventListener('click', () => dock.classList.add('collapsed'));
+        document.getElementById('open-dock-btn').addEventListener('click', () => dock.classList.remove('collapsed'));
+
+        document.querySelectorAll('#mode-buttons button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelector('#mode-buttons .active').classList.remove('active');
+                btn.classList.add('active');
+                interactionMode = btn.dataset.mode;
+                ghostMesh.visible = false;
+                syncControls();
+            });
+        });
+
+        document.querySelectorAll('#shape-buttons button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelector('#shape-buttons .active').classList.remove('active');
+                btn.classList.add('active');
+                currentShape = btn.dataset.shape;
+                updateGhost();
+            });
+        });
+
+        function rotateElement() {
+            rotationY = (rotationY + Math.PI / 2) % (Math.PI * 2);
+            const deg = Math.round(THREE.MathUtils.radToDeg(rotationY));
+            document.getElementById('rot-label').textContent = `Açı: ${deg}°`;
+            updateGhost();
+        }
+        document.getElementById('rotate-btn').addEventListener('click', rotateElement);
+        window.addEventListener('keydown', (e) => {
+            if (document.activeElement.tagName === 'INPUT') return;
+            if (e.key.toLowerCase() === 'r') rotateElement();
+        });
+
+        // Klavye Kutusu (Input) ve Kaydırıcı (Slider) Çift Yönlü Senkronizasyon (Max 100 mm)
+        ['x', 'y', 'z'].forEach(axis => {
+            const numInput = document.getElementById(`num-${axis}`);
+            const rangeInput = document.getElementById(`range-${axis}`);
+
+            const applyDimension = (rawVal) => {
+                let val = parseInt(rawVal, 10);
+                if (isNaN(val) || val < 1) val = 1;
+                if (val > 100) val = 100;
+
+                numInput.value = val;
+                rangeInput.value = val;
+
+                if (axis === 'x') mmX = val;
+                if (axis === 'y') mmY = val;
+                if (axis === 'z') mmZ = val;
+                updateGhost();
+            };
+
+            rangeInput.addEventListener('input', () => applyDimension(rangeInput.value));
+
+            numInput.addEventListener('input', () => {
+                if (numInput.value === '') return;
+                let val = parseInt(numInput.value, 10);
+                if (val > 100) val = 100;
+                if (val >= 1) {
+                    numInput.value = val;
+                    rangeInput.value = val;
+                    if (axis === 'x') mmX = val;
+                    if (axis === 'y') mmY = val;
+                    if (axis === 'z') mmZ = val;
+                    updateGhost();
+                }
+            });
+
+            numInput.addEventListener('blur', () => applyDimension(numInput.value));
+        });
+
+        document.querySelectorAll('#mat-buttons .mat-item').forEach(item => {
+            item.addEventListener('click', () => {
+                document.querySelector('#mat-buttons .active').classList.remove('active');
+                item.classList.add('active');
+                currentColor = item.dataset.color;
+                currentMatType = item.dataset.type;
+                updateGhost();
+            });
+        });
+
+        document.getElementById('sun-slider').addEventListener('input', (e) => {
+            updateSunPosition(parseInt(e.target.value));
+        });
+
+        document.getElementById('wireframe-btn').addEventListener('click', (e) => {
+            wireframeMode = !wireframeMode;
+            e.target.classList.toggle('active', wireframeMode);
+            placedElements.forEach(mesh => {
+                mesh.material.wireframe = wireframeMode;
+            });
+        });
+
+        document.getElementById('undo-btn').addEventListener('click', () => {
+            const last = placedElements.pop();
+            if (last) {
+                scene.remove(last);
+                objects.splice(objects.indexOf(last), 1);
+                updateCounter();
+            }
+        });
+
+        document.getElementById('clear-btn').addEventListener('click', () => {
+            while (placedElements.length > 0) {
+                const el = placedElements.pop();
+                scene.remove(el);
+                objects.splice(objects.indexOf(el), 1);
+            }
+            updateCounter();
+        });
+
+        document.getElementById('export-btn').addEventListener('click', () => {
+            ghostMesh.visible = false;
+            renderer.render(scene, camera);
+            const link = document.createElement('a');
+            link.download = '3D_Studio_Mimari_Tasarim.png';
+            link.href = renderer.domElement.toDataURL('image/png');
+            link.click();
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
